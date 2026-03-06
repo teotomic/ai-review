@@ -194,8 +194,16 @@ export default function MarkdownPreview({ content, onSourceSelection }: Props) {
                 </code>
               );
             },
-            pre({ children }) {
-              return <>{children}</>;
+            // Strip the default <pre> wrapper but preserve data-sl/data-el so
+            // the source-line walk-up still finds them inside code blocks.
+            pre({ children, ...rest }) {
+              const dataAttrs: Record<string, unknown> = {};
+              for (const [k, v] of Object.entries(rest)) {
+                if (k.startsWith('data-')) dataAttrs[k] = v;
+              }
+              return Object.keys(dataAttrs).length > 0
+                ? <div {...dataAttrs}>{children}</div>
+                : <>{children}</>;
             },
           }}
         >
