@@ -1,0 +1,9 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${REPO_PATH:-/tmp}:/repo:ro
+    environment:
+      - REPO_PATH=/repo
