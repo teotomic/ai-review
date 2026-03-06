@@ -29,6 +29,22 @@ export interface DiffFile {
   deletions: number;
 }
 
+export interface FileComment {
+  id: string;
+  file: string;
+  startLine: number;
+  endLine: number;
+  contentLines: string[];
+  body: string;
+}
+
+export interface CommitInfo {
+  hash: string;
+  shortHash: string;
+  message: string;
+  date: string;
+}
+
 export interface ReviewInfo {
   branch: string;
   headHash: string;
