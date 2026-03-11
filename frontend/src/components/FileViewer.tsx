@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Highlight, themes } from 'prism-react-renderer';
 import { FileComment } from '../types';
 import MarkdownPreview from './MarkdownPreview';
+import ResizableSplit from './ResizableSplit';
 
 const EXT_LANG: Record<string, string> = {
   ts: 'typescript', tsx: 'tsx', js: 'javascript', jsx: 'jsx',
@@ -46,10 +47,22 @@ export default function FileViewer({
   const [newBody, setNewBody] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState('');
-  const [showPreview, setShowPreview] = useState(false);
-
   const ext = path.split('.').pop()?.toLowerCase() ?? '';
   const isMarkdown = ext === 'md' || ext === 'mdx';
+
+  type ViewMode = 'source' | 'split' | 'preview';
+
+  const storedMode = localStorage.getItem('ai-review:md-view-mode') as ViewMode | null;
+  const [viewMode, setViewMode] = useState<ViewMode>(
+    isMarkdown && storedMode && ['source', 'split', 'preview'].includes(storedMode)
+      ? storedMode
+      : 'source'
+  );
+
+  function changeViewMode(mode: ViewMode) {
+    setViewMode(mode);
+    localStorage.setItem('ai-review:md-view-mode', mode);
+  }
   const language = detectLanguage(path);
 
   const selMin = selStart !== null && selEnd !== null ? Math.min(selStart, selEnd) : null;
@@ -102,16 +115,21 @@ export default function FileViewer({
     <div className="sticky top-0 bg-gray-100 border-b border-gray-200 px-4 py-2 font-mono text-sm text-gray-700 font-medium z-10 flex items-center justify-between">
       <span className="truncate min-w-0">{path}</span>
       {isMarkdown && (
-        <button
-          onClick={() => setShowPreview(p => !p)}
-          className={`ml-3 shrink-0 text-xs px-2 py-1 rounded transition-colors ${
-            showPreview
-              ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
-              : 'bg-gray-200 text-gray-600 hover:bg-gray-300'
-          }`}
-        >
-          {showPreview ? 'Hide preview' : 'Preview'}
-        </button>
+        <div className="ml-3 shrink-0 flex rounded overflow-hidden border border-gray-300 text-xs">
+          {(['source', 'split', 'preview'] as ViewMode[]).map(mode => (
+            <button
+              key={mode}
+              onClick={() => changeViewMode(mode)}
+              className={`px-2 py-1 capitalize transition-colors ${
+                viewMode === mode
+                  ? 'bg-blue-100 text-blue-700'
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -229,13 +247,10 @@ export default function FileViewer({
     </Highlight>
   );
 
-  if (showPreview && isMarkdown) {
+  if (isMarkdown && viewMode === 'preview') {
     return (
-      <div className="flex flex-1 overflow-hidden min-h-0">
-        <div className="flex flex-col flex-1 overflow-y-auto min-w-0 border-r border-gray-200">
-          {fileHeader}
-          {sourceContent}
-        </div>
+      <div className="flex flex-col flex-1 overflow-hidden min-h-0">
+        {fileHeader}
         <div className="flex-1 overflow-y-auto bg-white">
           <MarkdownPreview
             content={content}
@@ -247,6 +262,33 @@ export default function FileViewer({
             }}
           />
         </div>
+      </div>
+    );
+  }
+
+  if (isMarkdown && viewMode === 'split') {
+    const storedRatio = parseFloat(localStorage.getItem('ai-review:md-split-ratio') ?? '0.5');
+    return (
+      <div className="flex flex-col flex-1 overflow-hidden min-h-0">
+        {fileHeader}
+        <ResizableSplit
+          left={<div className="flex flex-col min-h-0">{sourceContent}</div>}
+          right={
+            <div className="bg-white">
+              <MarkdownPreview
+                content={content}
+                onSourceSelection={(s, e) => {
+                  setSelStart(s);
+                  setSelEnd(e);
+                  setShowForm(false);
+                  setNewBody('');
+                }}
+              />
+            </div>
+          }
+          initialRatio={storedRatio}
+          onRatioChange={(r) => localStorage.setItem('ai-review:md-split-ratio', String(r))}
+        />
       </div>
     );
   }
