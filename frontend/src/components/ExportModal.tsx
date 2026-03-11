@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { Comment, DiffFile, FileComment } from '../types';
+import { Comment, DiffFile, FileComment, ReviewInfo } from '../types';
 
 interface Props {
   comments: Comment[];
   files: DiffFile[];
   fileComments: Record<string, FileComment[]>;
+  base: string;
+  target: string;
+  info: ReviewInfo;
   onClose: () => void;
 }
 
@@ -64,9 +67,41 @@ function formatExport(
   return diffPart || filePart;
 }
 
-export default function ExportModal({ comments, files, fileComments, onClose }: Props) {
+export default function ExportModal({ comments, files, fileComments, base, target, info, onClose }: Props) {
   const text = formatExport(comments, files, fileComments);
   const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  async function handleSave() {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const res = await fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hash: info.headHash,
+          shortHash: info.headHash.slice(0, 7),
+          date: new Date().toISOString(),
+          base,
+          target,
+          body: text,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.detail ?? `Save failed (${res.status})`);
+      }
+      const result = await res.json();
+      setSavedPath(result.path);
+    } catch (err) {
+      setSaveError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function handleCopy() {
     navigator.clipboard.writeText(text).then(() => {
@@ -85,16 +120,36 @@ export default function ExportModal({ comments, files, fileComments, onClose }: 
           <h2 className="text-lg font-semibold text-gray-800">Export Review</h2>
           <div className="flex items-center gap-2">
             {text.length > 0 && (
-              <button
-                onClick={handleCopy}
-                className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
-                  copied
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                }`}
-              >
-                {copied ? 'Copied!' : 'Copy'}
-              </button>
+              <>
+                {savedPath ? (
+                  <span className="text-green-700 text-sm">Saved to {savedPath}</span>
+                ) : saveError ? (
+                  <span className="text-red-600 text-sm">{saveError}</span>
+                ) : null}
+                <button
+                  onClick={handleSave}
+                  disabled={saving || !!savedPath}
+                  className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
+                    savedPath
+                      ? 'bg-green-100 text-green-700'
+                      : saving
+                      ? 'bg-gray-100 text-gray-400'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white'
+                  }`}
+                >
+                  {savedPath ? 'Saved' : saving ? 'Saving…' : 'Save Review'}
+                </button>
+                <button
+                  onClick={handleCopy}
+                  className={`px-3 py-1.5 rounded text-sm font-medium transition-colors ${
+                    copied
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                  }`}
+                >
+                  {copied ? 'Copied!' : 'Copy'}
+                </button>
+              </>
             )}
             <button
               onClick={onClose}

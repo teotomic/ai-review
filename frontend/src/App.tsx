@@ -362,11 +362,14 @@ export default function App() {
         </div>
       )}
 
-      {showExport && (
+      {showExport && info && (
         <ExportModal
           comments={comments}
           files={files}
           fileComments={fileComments}
+          base={base}
+          target={target}
+          info={info}
           onClose={() => setShowExport(false)}
         />
       )}
