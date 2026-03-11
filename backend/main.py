@@ -1,10 +1,13 @@
 import os
+import re
 import subprocess
+from datetime import date as date_module
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 app = FastAPI()
 
@@ -98,6 +101,39 @@ def get_file(path: str):
         return PlainTextResponse(content)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class ReviewPayload(BaseModel):
+    hash: str
+    shortHash: str
+    date: str
+    base: str
+    target: str
+    body: str
+
+
+@app.post("/api/review")
+def save_review(payload: ReviewPayload):
+    # Validate shortHash is alphanumeric (no path traversal)
+    if not re.match(r'^[a-f0-9]+$', payload.shortHash):
+        raise HTTPException(status_code=400, detail="Invalid shortHash")
+
+    review_dir = Path(REPO_PATH) / ".ai-review"
+    review_dir.mkdir(exist_ok=True)
+
+    # Construct filename server-side from date and shortHash
+    try:
+        date_str = payload.date[:10]  # YYYY-MM-DD from ISO string
+    except Exception:
+        date_str = str(date_module.today())
+
+    filename = f"{date_str}-{payload.shortHash}.md"
+    filepath = review_dir / filename
+
+    frontmatter = f"---\nhash: {payload.hash}\ndate: {payload.date}\nbase: {payload.base}\ntarget: {payload.target}\n---\n\n"
+    filepath.write_text(frontmatter + payload.body)
+
+    return {"path": f".ai-review/{filename}"}
 
 
 # Serve Vite build — must be mounted after API routes
