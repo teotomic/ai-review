@@ -4,6 +4,6 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ${REPO_PATH:-/tmp}:/repo:ro
+      - ${REPO_PATH:-/tmp}:/repo
     environment:
       - REPO_PATH=/repo
