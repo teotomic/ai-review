@@ -21,7 +21,7 @@ REPO_PATH=/path/to/your/repo docker compose up --build
 
 Then open [http://localhost:8080](http://localhost:8080).
 
-`REPO_PATH` is the only required variable. The repo is mounted read-only; the tool never writes to it.
+`REPO_PATH` is the only required variable. The repo is mounted read-write. The tool writes review files to `.ai-review/` but never modifies source files.
 
 ### Tabs
 
@@ -91,6 +91,20 @@ the selected source lines
 
 Paste the exported block into your AI conversation as review feedback.
 
+### Review Files
+
+Click **Save Review** in the Export modal to write comments to `.ai-review/YYYY-MM-DD-<hash>.md` in the repo. The file includes YAML frontmatter with the target git hash.
+
+To integrate with Claude Code, add this to your project's `CLAUDE.md`:
+
+```
+When starting work, check .ai-review/ for pending review feedback.
+Each review file targets a specific git hash (in the frontmatter).
+Address open comments, then delete the review file when done.
+```
+
+The Export modal also shows existing review files and indicates whether commented files have changed since the review was written.
+
 ## Architecture
 
 ```
@@ -110,7 +124,7 @@ docker compose up
                    file comments keyed by headHash)
 ```
 
-The repo is mounted at `/repo` inside the container. All git operations run against that path. No data is written to the repo.
+The repo is mounted at `/repo` inside the container. All git operations run against that path. Review files are written to `.ai-review/` inside the repo.
 
 ## Development
 
