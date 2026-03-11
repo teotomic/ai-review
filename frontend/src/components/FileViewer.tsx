@@ -253,14 +253,35 @@ export default function FileViewer({
         {fileHeader}
         <div className="flex-1 overflow-y-auto bg-white">
           <MarkdownPreview
+            path={path}
             content={content}
+            comments={comments}
             onSourceSelection={(s, e) => {
               setSelStart(s);
               setSelEnd(e);
               setShowForm(false);
               setNewBody('');
             }}
+            onAddComment={onAddComment}
           />
+          {/* Comment cards in preview-only mode */}
+          {comments.length > 0 && (
+            <div className="border-t border-gray-200 p-4 space-y-2">
+              <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Comments</h3>
+              {comments.map(c => (
+                <div key={c.id} className="border border-gray-200 rounded bg-white shadow-sm p-3">
+                  <div className="text-xs text-gray-400 mb-1">
+                    {c.startLine === c.endLine ? `Line ${c.startLine}` : `Lines ${c.startLine}–${c.endLine}`}
+                  </div>
+                  <p className="text-sm text-gray-800 whitespace-pre-wrap">{c.body}</p>
+                  <div className="flex gap-3 mt-2">
+                    <button onClick={() => { setEditingId(c.id); setEditBody(c.body); }} className="text-xs text-blue-600 hover:underline">Edit</button>
+                    <button onClick={() => onDeleteComment(c.id)} className="text-xs text-red-600 hover:underline">Delete</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -276,13 +297,16 @@ export default function FileViewer({
           right={
             <div className="bg-white">
               <MarkdownPreview
+                path={path}
                 content={content}
+                comments={comments}
                 onSourceSelection={(s, e) => {
                   setSelStart(s);
                   setSelEnd(e);
                   setShowForm(false);
                   setNewBody('');
                 }}
+                onAddComment={onAddComment}
               />
             </div>
           }
