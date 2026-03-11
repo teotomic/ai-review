@@ -136,6 +136,62 @@ def save_review(payload: ReviewPayload):
     return {"path": f".ai-review/{filename}"}
 
 
+@app.get("/api/reviews")
+def list_reviews():
+    review_dir = Path(REPO_PATH) / ".ai-review"
+    if not review_dir.is_dir():
+        return []
+
+    results = []
+    for md_file in sorted(review_dir.glob("*.md")):
+        text = md_file.read_text(errors="replace")
+
+        # Parse YAML frontmatter
+        meta = {}
+        if text.startswith("---"):
+            end = text.find("---", 3)
+            if end != -1:
+                for line in text[3:end].strip().splitlines():
+                    if ": " in line:
+                        k, v = line.split(": ", 1)
+                        meta[k.strip()] = v.strip()
+
+        review_hash = meta.get("hash", "")
+
+        # Extract file paths from section headers
+        file_paths = re.findall(
+            r'^### (.+?)(?:\s+\(lines? .+?\))?\s*$',
+            text, re.MULTILINE,
+        )
+
+        # Batch staleness check
+        stale_files = set()
+        if review_hash and file_paths:
+            try:
+                diff_output = subprocess.check_output(
+                    ["git", "diff", "--name-only", review_hash, "--"] + file_paths,
+                    cwd=REPO_PATH, text=True, stderr=subprocess.PIPE,
+                ).strip()
+                stale_files = set(diff_output.splitlines()) if diff_output else set()
+            except subprocess.CalledProcessError:
+                # If hash is invalid or files don't exist, mark all as stale
+                stale_files = set(file_paths)
+
+        results.append({
+            "filename": md_file.name,
+            "hash": review_hash,
+            "date": meta.get("date", ""),
+            "base": meta.get("base", ""),
+            "target": meta.get("target", ""),
+            "files": [
+                {"path": fp, "stale": fp in stale_files}
+                for fp in file_paths
+            ],
+        })
+
+    return results
+
+
 # Serve Vite build — must be mounted after API routes
 dist_dir = Path(__file__).parent / "dist"
 if dist_dir.exists():
