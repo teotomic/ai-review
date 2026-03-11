@@ -137,6 +137,39 @@ export default function MarkdownPreview({ path, content, comments, onSourceSelec
     return () => document.removeEventListener('selectionchange', handler);
   }, [commentFormOpen]);
 
+  useEffect(() => {
+    if (!comments?.length || !containerRef.current) return;
+
+    // Remove old markers
+    containerRef.current.querySelectorAll('.comment-marker').forEach(el => el.remove());
+
+    for (const comment of comments) {
+      // Find the first DOM element whose data-sl/data-el range overlaps the comment
+      const els = containerRef.current.querySelectorAll('[data-sl]');
+      for (const el of els) {
+        const sl = parseInt(el.getAttribute('data-sl') ?? '0', 10);
+        const elEnd = parseInt(el.getAttribute('data-el') ?? '0', 10);
+        if (sl <= comment.endLine && elEnd >= comment.startLine) {
+          const marker = document.createElement('div');
+          marker.className = 'comment-marker';
+          marker.style.cssText =
+            'position:absolute;left:-4px;width:4px;background:#3b82f6;border-radius:2px;cursor:pointer;';
+          marker.title = `Comment on lines ${comment.startLine}–${comment.endLine}`;
+
+          // Position relative to the found element
+          const parent = el as HTMLElement;
+          if (getComputedStyle(parent).position === 'static') {
+            parent.style.position = 'relative';
+          }
+          marker.style.top = '0';
+          marker.style.height = `${parent.offsetHeight}px`;
+          parent.appendChild(marker);
+          break; // one marker per comment
+        }
+      }
+    }
+  }, [comments]);
+
   function handleMouseUp() {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount || !containerRef.current) {
