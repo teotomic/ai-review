@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FileComment } from '../types';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Highlight, themes } from 'prism-react-renderer';
@@ -101,8 +102,11 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 // ---------------------------------------------------------------------------
 
 interface Props {
+  path: string;
   content: string;
+  comments?: FileComment[];
   onSourceSelection?: (startLine: number, endLine: number) => void;
+  onAddComment?: (c: Omit<FileComment, 'id'>) => void;
 }
 
 interface Tooltip {
@@ -112,19 +116,26 @@ interface Tooltip {
   end: number;
 }
 
-export default function MarkdownPreview({ content, onSourceSelection }: Props) {
+export default function MarkdownPreview({ path, content, comments, onSourceSelection, onAddComment }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
+  const [pendingRange, setPendingRange] = useState<{ startLine: number; endLine: number } | null>(null);
+  const [commentFormOpen, setCommentFormOpen] = useState(false);
+  const [newBody, setNewBody] = useState('');
+  const formRef = useRef<HTMLDivElement>(null);
 
   // Clear tooltip whenever the browser selection collapses (click away, Escape, etc.)
   useEffect(() => {
     const handler = () => {
       const sel = window.getSelection();
-      if (!sel || sel.isCollapsed) setTooltip(null);
+      if (!sel || (sel.isCollapsed && !commentFormOpen)) {
+        setTooltip(null);
+        setPendingRange(null);
+      }
     };
     document.addEventListener('selectionchange', handler);
     return () => document.removeEventListener('selectionchange', handler);
-  }, []);
+  }, [commentFormOpen]);
 
   function handleMouseUp() {
     const sel = window.getSelection();
@@ -147,6 +158,8 @@ export default function MarkdownPreview({ content, onSourceSelection }: Props) {
     const s = Math.min(startLine, endLine ?? startLine);
     const e = Math.max(startLine, endLine ?? startLine);
 
+    setPendingRange({ startLine: s, endLine: e });
+
     // Position tooltip just above the selection
     const rect = range.getBoundingClientRect();
     setTooltip({ x: rect.left + rect.width / 2, y: rect.top, start: s, end: e });
@@ -154,22 +167,88 @@ export default function MarkdownPreview({ content, onSourceSelection }: Props) {
     onSourceSelection?.(s, e);
   }
 
+  function handleCommentSubmit() {
+    if (!newBody.trim() || !pendingRange || !onAddComment) return;
+    const { startLine, endLine } = pendingRange;
+    const contentLines = content.split('\n').slice(startLine - 1, endLine);
+    onAddComment({
+      file: path,
+      startLine,
+      endLine,
+      contentLines,
+      body: newBody.trim(),
+    });
+    setNewBody('');
+    setCommentFormOpen(false);
+    setPendingRange(null);
+    setTooltip(null);
+  }
+
+  function handleCommentCancel() {
+    setNewBody('');
+    setCommentFormOpen(false);
+    setPendingRange(null);
+    setTooltip(null);
+  }
+
   return (
     <>
-      {tooltip && (
+      {tooltip && !commentFormOpen && (
         <div
-          className="fixed z-50 pointer-events-none"
-          style={{ left: tooltip.x, top: tooltip.y - 32, transform: 'translateX(-50%)' }}
+          className="fixed z-50"
+          style={{ left: tooltip.x, top: tooltip.y - 40, transform: 'translateX(-50%)' }}
         >
-          <div className="bg-gray-900 text-white text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap">
-            {tooltip.start === tooltip.end
-              ? `line ${tooltip.start}`
-              : `lines ${tooltip.start}–${tooltip.end}`}
-            {' '}in source
+          <div className="bg-gray-900 text-white text-xs px-2 py-1 rounded shadow-lg whitespace-nowrap flex items-center gap-2">
+            <span>
+              {tooltip.start === tooltip.end
+                ? `line ${tooltip.start}`
+                : `lines ${tooltip.start}–${tooltip.end}`}
+            </span>
+            {onAddComment && (
+              <button
+                onClick={() => setCommentFormOpen(true)}
+                className="text-blue-300 hover:text-blue-100 font-medium"
+              >
+                + Comment
+              </button>
+            )}
           </div>
-          {/* small triangle */}
           <div className="flex justify-center">
             <div className="w-0 h-0 border-l-4 border-r-4 border-t-4 border-l-transparent border-r-transparent border-t-gray-900" />
+          </div>
+        </div>
+      )}
+
+      {commentFormOpen && pendingRange && (
+        <div
+          ref={formRef}
+          className="fixed z-50 w-80 bg-white border border-gray-200 rounded-lg shadow-xl p-3"
+          style={{
+            left: tooltip?.x ?? 200,
+            top: (tooltip?.y ?? 200) + 8,
+            transform: 'translateX(-50%)',
+          }}
+        >
+          <div className="text-xs text-gray-500 mb-2">
+            {pendingRange.startLine === pendingRange.endLine
+              ? `Line ${pendingRange.startLine}`
+              : `Lines ${pendingRange.startLine}–${pendingRange.endLine}`}
+          </div>
+          <textarea
+            autoFocus
+            className="w-full p-2 border border-gray-300 rounded text-sm resize-none focus:outline-none focus:ring-1 focus:ring-blue-400"
+            rows={3}
+            value={newBody}
+            onChange={e => setNewBody(e.target.value)}
+            placeholder="Write a comment..."
+            onKeyDown={e => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) handleCommentSubmit();
+              if (e.key === 'Escape') handleCommentCancel();
+            }}
+          />
+          <div className="flex gap-2 mt-2">
+            <button onClick={handleCommentSubmit} className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">Save</button>
+            <button onClick={handleCommentCancel} className="px-3 py-1 text-gray-600 hover:text-gray-800 text-sm">Cancel</button>
           </div>
         </div>
       )}
