@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Comment, DiffFile, FileComment, ReviewInfo } from '../types';
 
 interface Props {
@@ -67,12 +67,29 @@ function formatExport(
   return diffPart || filePart;
 }
 
+interface ReviewFile {
+  filename: string;
+  hash: string;
+  date: string;
+  base: string;
+  target: string;
+  files: { path: string; stale: boolean }[];
+}
+
 export default function ExportModal({ comments, files, fileComments, base, target, info, onClose }: Props) {
   const text = formatExport(comments, files, fileComments);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedPath, setSavedPath] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [reviews, setReviews] = useState<ReviewFile[]>([]);
+
+  useEffect(() => {
+    fetch('/api/reviews')
+      .then(r => r.ok ? r.json() : [])
+      .then(setReviews)
+      .catch(() => {});
+  }, [savedPath]); // Refetch after saving a new review
 
   async function handleSave() {
     setSaving(true);
@@ -169,6 +186,36 @@ export default function ExportModal({ comments, files, fileComments, base, targe
             value={text}
             onClick={e => (e.target as HTMLTextAreaElement).select()}
           />
+        )}
+
+        {reviews.length > 0 && (
+          <div className="mt-3 border-t border-gray-200 pt-3 shrink-0">
+            <h3 className="text-sm font-semibold text-gray-700 mb-2">Existing Reviews</h3>
+            <div className="space-y-2 max-h-40 overflow-y-auto">
+              {reviews.map(r => (
+                <div key={r.filename} className="text-xs border border-gray-100 rounded p-2 bg-gray-50">
+                  <div className="flex justify-between items-center">
+                    <span className="font-mono text-gray-700">{r.filename}</span>
+                    <span className="text-gray-400">{r.date.slice(0, 10)}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {r.files.map(f => (
+                      <span
+                        key={f.path}
+                        className={`px-1.5 py-0.5 rounded text-xs ${
+                          f.stale
+                            ? 'bg-yellow-100 text-yellow-700'
+                            : 'bg-green-100 text-green-700'
+                        }`}
+                      >
+                        {f.path} {f.stale ? '(changed)' : '(current)'}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </div>
