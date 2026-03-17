@@ -2,11 +2,14 @@ import { useState, useEffect, useMemo } from 'react';
 import { DiffFile, DiffLine, Comment, FileComment } from '../types';
 import CommentThread from './CommentThread';
 import MarkdownPreview from './MarkdownPreview';
+import MarkdownDiffPreview from './MarkdownDiffPreview';
 import ResizableSplit from './ResizableSplit';
 import { extractDiffHighlights } from '../lib/parseDiff';
 
 interface Props {
   file: DiffFile;
+  base: string;
+  target: string;
   comments: Comment[];
   onAddComment: (comment: Omit<Comment, 'id'>) => void;
   onEditComment: (id: string, body: string) => void;
@@ -33,6 +36,8 @@ function isMarkdownFile(path: string): boolean {
 
 export default function DiffView({
   file,
+  base,
+  target,
   comments,
   onAddComment,
   onEditComment,
@@ -44,23 +49,35 @@ export default function DiffView({
   const [newBody, setNewBody] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [fileContent, setFileContent] = useState<string | null>(null);
+  const [oldFileContent, setOldFileContent] = useState<string | null>(null);
   const [fileComments, setFileComments] = useState<FileComment[]>([]);
 
   const fileName = file.newPath || file.oldPath;
   const isMd = isMarkdownFile(fileName);
   const diffHighlights = useMemo(() => extractDiffHighlights(file), [file]);
 
-  // Fetch file content when preview is toggled on
+  // Fetch old + new file content when preview is toggled on
   useEffect(() => {
     if (!showPreview || !isMd || !file.newPath) {
       setFileContent(null);
+      setOldFileContent(null);
       return;
     }
-    fetch(`/api/file?path=${encodeURIComponent(file.newPath)}`)
+    // Fetch new content (working tree or target ref)
+    const newUrl = target === 'working'
+      ? `/api/file?path=${encodeURIComponent(file.newPath)}`
+      : `/api/file?path=${encodeURIComponent(file.newPath)}&ref=${encodeURIComponent(target)}`;
+    fetch(newUrl)
       .then(r => r.ok ? r.text() : '')
       .then(setFileContent)
       .catch(() => setFileContent(null));
-  }, [showPreview, file.newPath, isMd]);
+    // Fetch old content (base ref)
+    const oldPath = file.oldPath || file.newPath;
+    fetch(`/api/file?path=${encodeURIComponent(oldPath)}&ref=${encodeURIComponent(base)}`)
+      .then(r => r.ok ? r.text() : '')
+      .then(setOldFileContent)
+      .catch(() => setOldFileContent(null));
+  }, [showPreview, file.newPath, file.oldPath, isMd, base, target]);
 
   const selMin = selStart !== null && selEnd !== null ? Math.min(selStart, selEnd) : null;
   const selMax = selStart !== null && selEnd !== null ? Math.max(selStart, selEnd) : null;
@@ -250,21 +267,14 @@ export default function DiffView({
         )}
       </div>
 
-      {showPreview && fileContent !== null ? (
+      {showPreview && fileContent !== null && oldFileContent !== null ? (
         <ResizableSplit
           left={<div className="overflow-y-auto">{diffContent}</div>}
           right={
-            <div className="bg-white overflow-y-auto">
-              <MarkdownPreview
-                path={fileName}
-                content={fileContent}
-                diffHighlights={diffHighlights}
-                comments={fileComments}
-                onAddComment={addFileComment}
-                onEditComment={editFileComment}
-                onDeleteComment={deleteFileComment}
-              />
-            </div>
+            <MarkdownDiffPreview
+              oldContent={oldFileContent}
+              newContent={fileContent}
+            />
           }
           initialRatio={0.5}
           onRatioChange={() => {}}

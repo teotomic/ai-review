@@ -87,7 +87,17 @@ def get_tree():
 
 
 @app.get("/api/file")
-def get_file(path: str):
+def get_file(path: str, ref: str | None = None):
+    if ref:
+        # Fetch file content at a specific git ref via git show
+        try:
+            content = subprocess.check_output(
+                ["git", "show", f"{ref}:{path}"],
+                cwd=REPO_PATH, text=True, stderr=subprocess.PIPE,
+            )
+            return PlainTextResponse(content)
+        except subprocess.CalledProcessError as e:
+            raise HTTPException(status_code=404, detail=f"File not found at ref {ref}: {e.stderr}")
     try:
         full_path = (Path(REPO_PATH) / path).resolve()
         repo_root = Path(REPO_PATH).resolve()

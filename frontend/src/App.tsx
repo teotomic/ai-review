@@ -304,6 +304,8 @@ export default function App() {
             ) : currentDiffFile ? (
               <DiffView
                 file={currentDiffFile}
+                base={base}
+                target={target}
                 comments={comments.filter(c => c.file === selectedDiffFile)}
                 onAddComment={addComment}
                 onEditComment={editComment}
