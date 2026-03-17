@@ -45,6 +45,11 @@ export interface CommitInfo {
   date: string;
 }
 
+export interface DiffHighlights {
+  addedLines: Set<number>;      // new-file line numbers that are additions
+  removedAfter: Map<number, string[]>; // removed content keyed by the new-file line after which it was removed
+}
+
 export interface ReviewInfo {
   branch: string;
   headHash: string;

@@ -1,4 +1,4 @@
-import { DiffFile, DiffHunk, DiffLine } from '../types';
+import { DiffFile, DiffHighlights, DiffHunk, DiffLine } from '../types';
 
 export function parseDiff(raw: string): DiffFile[] {
   const files: DiffFile[] = [];
@@ -80,4 +80,54 @@ export function parseDiff(raw: string): DiffFile[] {
   }
 
   return files;
+}
+
+/**
+ * Extract new-file line numbers for added/removed lines from a DiffFile.
+ * Parses hunk headers like "@@ -10,5 +12,8 @@" to get actual new-file line numbers.
+ */
+export function extractDiffHighlights(file: DiffFile): DiffHighlights {
+  const addedLines = new Set<number>();
+  const removedAfter = new Map<number, string[]>();
+
+  for (const hunk of file.hunks) {
+    // Parse hunk header: @@ -oldStart[,oldCount] +newStart[,newCount] @@
+    const match = hunk.header.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (!match) continue;
+
+    let newLine = parseInt(match[2], 10);
+    let pendingRemoved: string[] = [];
+
+    for (const line of hunk.lines) {
+      if (line.type === 'remove') {
+        // Collect removed lines — they'll be attached after the next context/add line
+        pendingRemoved.push(line.content.slice(1)); // strip leading '-'
+      } else if (line.type === 'add') {
+        addedLines.add(newLine);
+        if (pendingRemoved.length > 0) {
+          // Attach removed lines before this added line
+          const existing = removedAfter.get(newLine - 1) ?? [];
+          removedAfter.set(newLine - 1, [...existing, ...pendingRemoved]);
+          pendingRemoved = [];
+        }
+        newLine++;
+      } else {
+        // context line
+        if (pendingRemoved.length > 0) {
+          const existing = removedAfter.get(newLine - 1) ?? [];
+          removedAfter.set(newLine - 1, [...existing, ...pendingRemoved]);
+          pendingRemoved = [];
+        }
+        newLine++;
+      }
+    }
+
+    // Flush any remaining removed lines at end of hunk
+    if (pendingRemoved.length > 0) {
+      const existing = removedAfter.get(newLine - 1) ?? [];
+      removedAfter.set(newLine - 1, [...existing, ...pendingRemoved]);
+    }
+  }
+
+  return { addedLines, removedAfter };
 }

@@ -155,12 +155,12 @@ export default function FileViewer({
                 <div key={lineNumber}>
                   {/* Line */}
                   <div
-                    className={`flex font-mono text-sm cursor-pointer select-none ${
+                    className={`flex font-mono text-sm cursor-pointer ${
                       selected ? 'bg-yellow-100' : 'hover:bg-gray-50'
                     }`}
                     onClick={e => handleLineClick(lineNumber, e.shiftKey)}
                   >
-                    <span className="w-12 shrink-0 text-right pr-3 text-gray-400 text-xs leading-5 pt-0.5">
+                    <span className="w-12 shrink-0 text-right pr-3 text-gray-400 text-xs leading-5 pt-0.5 select-none">
                       {lineNumber}
                     </span>
                     <span className="flex-1 px-2 leading-5 whitespace-pre">
@@ -172,7 +172,7 @@ export default function FileViewer({
 
                   {/* Add comment button */}
                   {isSelEnd && !showForm && (
-                    <div className="flex justify-end px-4 py-1 bg-yellow-50 border-t border-yellow-100">
+                    <div className="flex justify-start px-4 py-1 bg-yellow-50 border-t border-yellow-100">
                       <button
                         onClick={() => setShowForm(true)}
                         className="text-sm text-blue-600 hover:text-blue-800 hover:underline"
@@ -263,6 +263,8 @@ export default function FileViewer({
               setNewBody('');
             }}
             onAddComment={onAddComment}
+            onEditComment={onEditComment}
+            onDeleteComment={onDeleteComment}
           />
           {/* Comment cards in preview-only mode */}
           {comments.length > 0 && (
@@ -307,6 +309,8 @@ export default function FileViewer({
                   setNewBody('');
                 }}
                 onAddComment={onAddComment}
+                onEditComment={onEditComment}
+                onDeleteComment={onDeleteComment}
               />
             </div>
           }

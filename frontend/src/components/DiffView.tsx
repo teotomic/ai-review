@@ -1,6 +1,9 @@
-import { useState } from 'react';
-import { DiffFile, DiffLine, Comment } from '../types';
+import { useState, useEffect, useMemo } from 'react';
+import { DiffFile, DiffLine, Comment, FileComment } from '../types';
 import CommentThread from './CommentThread';
+import MarkdownPreview from './MarkdownPreview';
+import ResizableSplit from './ResizableSplit';
+import { extractDiffHighlights } from '../lib/parseDiff';
 
 interface Props {
   file: DiffFile;
@@ -23,6 +26,11 @@ function lineTextColor(line: DiffLine): string {
   return 'text-gray-700';
 }
 
+function isMarkdownFile(path: string): boolean {
+  const ext = path.split('.').pop()?.toLowerCase() ?? '';
+  return ext === 'md' || ext === 'mdx';
+}
+
 export default function DiffView({
   file,
   comments,
@@ -34,8 +42,25 @@ export default function DiffView({
   const [selEnd, setSelEnd] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [newBody, setNewBody] = useState('');
+  const [showPreview, setShowPreview] = useState(false);
+  const [fileContent, setFileContent] = useState<string | null>(null);
+  const [fileComments, setFileComments] = useState<FileComment[]>([]);
 
   const fileName = file.newPath || file.oldPath;
+  const isMd = isMarkdownFile(fileName);
+  const diffHighlights = useMemo(() => extractDiffHighlights(file), [file]);
+
+  // Fetch file content when preview is toggled on
+  useEffect(() => {
+    if (!showPreview || !isMd || !file.newPath) {
+      setFileContent(null);
+      return;
+    }
+    fetch(`/api/file?path=${encodeURIComponent(file.newPath)}`)
+      .then(r => r.ok ? r.text() : '')
+      .then(setFileContent)
+      .catch(() => setFileContent(null));
+  }, [showPreview, file.newPath, isMd]);
 
   const selMin = selStart !== null && selEnd !== null ? Math.min(selStart, selEnd) : null;
   const selMax = selStart !== null && selEnd !== null ? Math.max(selStart, selEnd) : null;
@@ -98,13 +123,20 @@ export default function DiffView({
     setSelEnd(null);
   }
 
-  return (
-    <div className="border-b border-gray-200">
-      {/* File name bar */}
-      <div className="sticky top-0 bg-gray-100 border-b border-gray-200 px-4 py-2 font-mono text-sm text-gray-700 font-medium z-10">
-        {fileName}
-      </div>
+  function addFileComment(c: Omit<FileComment, 'id'>) {
+    setFileComments(prev => [...prev, { ...c, id: `fc-${Date.now()}-${Math.random().toString(36).slice(2)}` }]);
+  }
 
+  function editFileComment(id: string, body: string) {
+    setFileComments(prev => prev.map(c => c.id === id ? { ...c, body } : c));
+  }
+
+  function deleteFileComment(id: string) {
+    setFileComments(prev => prev.filter(c => c.id !== id));
+  }
+
+  const diffContent = (
+    <>
       {file.hunks.length === 0 && (
         <div className="px-4 py-4 text-gray-400 text-sm italic">
           Binary file or no content changes.
@@ -127,10 +159,10 @@ export default function DiffView({
             return (
               <div key={line.lineNumber}>
                 <div
-                  className={`flex font-mono text-sm cursor-pointer select-none ${lineBackground(line, selected)}`}
+                  className={`flex font-mono text-sm cursor-pointer ${lineBackground(line, selected)}`}
                   onClick={e => handleLineClick(line.lineNumber, e.shiftKey)}
                 >
-                  <span className="w-10 shrink-0 text-right pr-3 text-gray-400 text-xs leading-5 pt-0.5">
+                  <span className="w-10 shrink-0 text-right pr-3 text-gray-400 text-xs leading-5 pt-0.5 select-none">
                     {line.lineNumber}
                   </span>
                   <span className={`flex-1 px-2 whitespace-pre leading-5 ${lineTextColor(line)}`}>
@@ -140,7 +172,7 @@ export default function DiffView({
 
                 {/* Add comment button */}
                 {isSelEnd && !showForm && (
-                  <div className="flex justify-end px-4 py-1 bg-yellow-50 border-t border-yellow-100">
+                  <div className="flex justify-start px-4 py-1 bg-yellow-50 border-t border-yellow-100">
                     <button
                       onClick={() => setShowForm(true)}
                       className="text-sm text-blue-600 hover:text-blue-800 hover:underline"
@@ -196,6 +228,50 @@ export default function DiffView({
           })}
         </div>
       ))}
+    </>
+  );
+
+  return (
+    <div className="border-b border-gray-200 flex flex-col flex-1 min-h-0">
+      {/* File name bar */}
+      <div className="sticky top-0 bg-gray-100 border-b border-gray-200 px-4 py-2 font-mono text-sm text-gray-700 font-medium z-10 flex items-center justify-between">
+        <span className="truncate min-w-0">{fileName}</span>
+        {isMd && file.newPath && (
+          <button
+            onClick={() => setShowPreview(p => !p)}
+            className={`ml-3 shrink-0 px-2 py-1 rounded text-xs font-medium transition-colors ${
+              showPreview
+                ? 'bg-blue-100 text-blue-700'
+                : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-300'
+            }`}
+          >
+            Preview
+          </button>
+        )}
+      </div>
+
+      {showPreview && fileContent !== null ? (
+        <ResizableSplit
+          left={<div className="overflow-y-auto">{diffContent}</div>}
+          right={
+            <div className="bg-white overflow-y-auto">
+              <MarkdownPreview
+                path={fileName}
+                content={fileContent}
+                diffHighlights={diffHighlights}
+                comments={fileComments}
+                onAddComment={addFileComment}
+                onEditComment={editFileComment}
+                onDeleteComment={deleteFileComment}
+              />
+            </div>
+          }
+          initialRatio={0.5}
+          onRatioChange={() => {}}
+        />
+      ) : (
+        <div className="overflow-y-auto">{diffContent}</div>
+      )}
     </div>
   );
 }
