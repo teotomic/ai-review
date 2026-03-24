@@ -9,6 +9,8 @@ import FileTree from './components/FileTree';
 import FileViewer from './components/FileViewer';
 import ExportModal from './components/ExportModal';
 
+const genId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+
 function getFileName(file: DiffFile): string {
   return file.newPath || file.oldPath;
 }
@@ -103,7 +105,7 @@ export default function App() {
     saveComments(base, target, next);
   }
   function addComment(c: Omit<Comment, 'id'>) {
-    updateComments([...comments, { ...c, id: crypto.randomUUID() }]);
+    updateComments([...comments, { ...c, id: genId() }]);
   }
   function editComment(id: string, body: string) {
     updateComments(comments.map(c => (c.id === id ? { ...c, body } : c)));
@@ -120,7 +122,7 @@ export default function App() {
   function addFileComment(c: Omit<FileComment, 'id'>) {
     const next = { ...fileComments };
     if (!next[c.file]) next[c.file] = [];
-    next[c.file] = [...next[c.file], { ...c, id: crypto.randomUUID() }];
+    next[c.file] = [...next[c.file], { ...c, id: genId() }];
     updateFileComments(next);
   }
   function editFileComment(id: string, body: string) {
